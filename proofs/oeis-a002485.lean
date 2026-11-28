@@ -27,45 +27,22 @@ theorem OMA_integral2485 (i k : ℝ) :
   simp [Real.arctan_one, Real.arctan_zero]
 
 
-theorem OMA_algebra2485_pos (p : ℤ) (q : ℕ) (hq : 0 < q) :
-    (Real.pi - (p : ℝ) / (q : ℝ)) =
-      (1 / (|((-(4 * (q : ℤ))) : ℝ)| * (2 : ℝ) ^ (-2 : ℤ))) *
-        (((4 * (q : ℤ) - p : ℤ) : ℝ) + ((-(4 * (q : ℤ))) : ℝ) -
-          ((-(4 * (q : ℤ))) : ℝ) * (Real.pi / 4)) := by
-  have hqR : (0 : ℝ) < q := by exact_mod_cast hq
-  push_cast
-  rw [abs_neg, abs_of_pos (by positivity : (0 : ℝ) < 4 * q)]
-  norm_num
-  field_simp
-  <;> ring
-
-theorem OMA_algebra2485_neg (p : ℤ) (q : ℕ) (hq : 0 < q) :
-    -(Real.pi - (p : ℝ) / (q : ℝ)) =
-      (1 / (|((4 * (q : ℤ)) : ℝ)| * (2 : ℝ) ^ (-2 : ℤ))) *
-        (((p - 4 * (q : ℤ) : ℤ) : ℝ) + ((4 * (q : ℤ)) : ℝ) -
-          ((4 * (q : ℤ)) : ℝ) * (Real.pi / 4)) := by
-  have hqR : (0 : ℝ) < q := by exact_mod_cast hq
-  push_cast
-  rw [abs_of_pos (by positivity : (0 : ℝ) < 4 * q)]
-  norm_num
-  field_simp
-  <;> ring
-
-
+/-! A single sign parameter gives both parities. Its absolute value is one,
+so the integral normalization does not depend on the parity. -/
 theorem OMA.solution : type_of% @OMA.S_oeis_a002485.main := by
   intro n
-  obtain ⟨p, q, hq, hconvs⟩ := OMA.pi_convergent_rational n
+  obtain ⟨p,q,hq,hconvs⟩ := OMA.pi_convergent_rational n
   have hqZ : (0 : ℤ) < q := by exact_mod_cast hq
-  rcases neg_one_pow_eq_or ℝ n with hn | hn
-  · refine ⟨-(4 * (q : ℤ)), -2, 4 * (q : ℤ) - p, 0, 0, by omega, ?_⟩
-    rw [hn, hconvs]
-    simp only [pow_zero, one_mul, Int.cast_add]
-    rw [OMA_integral2485]
-    simpa only [Int.cast_neg, Int.cast_mul, Int.cast_ofNat] using
-      (OMA_algebra2485_pos p q hq)
-  · refine ⟨4 * (q : ℤ), -2, p - 4 * (q : ℤ), 0, 0, by omega, ?_⟩
-    rw [hn, hconvs]
-    simp only [pow_zero, one_mul, Int.cast_add, neg_one_mul]
-    rw [OMA_integral2485]
-    simpa only [Int.cast_neg, Int.cast_mul, Int.cast_ofNat] using
-      (OMA_algebra2485_neg p q hq)
+  have hqR : (0 : ℝ) < q := by exact_mod_cast hq
+  let s : ℤ := (-1)^n
+  have hs : (s : ℝ) = (-1:ℝ)^n := by simp [s]
+  have ha : |(s : ℝ)| = 1 := by rw [hs,abs_pow]; simp
+  refine ⟨-(4*(q:ℤ))*s,-2,(4*(q:ℤ)-p)*s,0,0,?_,?_⟩
+  · exact mul_ne_zero (by omega) (pow_ne_zero _ (by norm_num))
+  rw [hconvs,← hs]
+  simp only [pow_zero,one_mul]
+  push_cast
+  rw [OMA_integral2485,abs_mul,abs_neg,abs_of_pos (by positivity : (0:ℝ)<4*q),ha]
+  norm_num
+  field_simp
+  <;> ring
