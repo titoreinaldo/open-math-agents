@@ -8,10 +8,12 @@ ordinate at x is the sum of bⱼ 20ʲ (x − j). At x = i only digit i can chang
 without changing the ordinate. At x = 4 the ordinates distinguish all labels.
 
 For each assignment s of a digit to every planar line, take the plane whose
-height at (x,y) is the sum of sᵦ wᵦ (y − rowᵦ(x)). The weights are different
-powers of one transcendental number. Over a base line b, changing digit sᵦ
-preserves the lifted line. Conversely, testing the height at x = 4 and comparing
-integer polynomial coefficients forces every other digit to agree.
+height at (x,y) is the sum of sᵦ wᵦ (y − rowᵦ(x)). Take distinct powers of
+100000 for the weights. The selected points then have integer coordinates and the
+plane equations have integer coefficients. Changing digit sᵦ preserves the line
+over b. At x = 4 the ordinates lie between 0 and 26592. Differences between
+the coefficients of two lifted heights have absolute value at most 79776.
+Uniqueness of the resulting bounded base expansion forces all other digits to agree.
 
 Select the lifted points at x = 0, 1, 2, 3. These give four points per line.
 Varying one sheet digit gives four planes per line. Inside each plane, varying
@@ -27,16 +29,18 @@ abbrev Digit := Fin 4
 abbrev Label := Digit → Digit
 abbrev Sheet := Label → Digit
 
-private theorem base_unique {n : ℕ} (a : Fin n → ℤ) (small : ∀ i, |a i| < 20)
-    (zero : ∑ i, a i * 20 ^ i.val = 0) : ∀ i, a i = 0 := by
+private theorem base_unique {B : ℤ} (hB : 0 < B) {n : ℕ} (a : Fin n → ℤ) (small : ∀ i, |a i| < B)
+    (zero : ∑ i, a i * B ^ i.val = 0) : ∀ i, a i = 0 := by
   induction n with
   | zero => intro i; exact Fin.elim0 i
   | succ n ih =>
-    let tail := ∑ i : Fin n, a i.succ * 20 ^ i.val
-    have eq : a 0 + tail * 20 = 0 := by
+    let tail := ∑ i : Fin n, a i.succ * B ^ i.val
+    have eq : a 0 + tail * B = 0 := by
       simpa [tail, Fin.sum_univ_succ, Finset.sum_mul, pow_succ, mul_assoc] using zero
-    have first : a 0 = 0 := Int.eq_zero_of_abs_lt_dvd ⟨-tail, by linarith⟩ (small 0)
-    have rest : tail = 0 := by omega
+    have first : a 0 = 0 := Int.eq_zero_of_abs_lt_dvd ⟨-tail, by linear_combination eq⟩ (small 0)
+    have rest : tail = 0 := by
+      rw [first, zero_add] at eq
+      exact (mul_eq_zero.mp eq).resolve_right (ne_of_gt hB)
     exact Fin.cases first (ih (fun i => a i.succ) (fun i => small i.succ) rest)
 
 private def slope (b : Label) : ℤ := ∑ j : Digit, (b j : ℤ) * 20 ^ j.val
@@ -74,7 +78,7 @@ private theorem value_eq {b c : Label} {x : ℤ} (hx : 0 ≤ x) (hx' : x ≤ 4) 
       dsimp [a]
       ring
     intro j h
-    have hj := base_unique a ha hz j
+    have hj := base_unique (by decide : (0 : ℤ) < 20) a ha hz j
     have hne : x - (j.val : ℤ) ≠ 0 := sub_ne_zero.mpr (Ne.symm h)
     have hb : (b j : ℤ) = (c j : ℤ) := sub_eq_zero.mp ((mul_eq_zero.mp hj).resolve_right hne)
     exact Fin.ext (by exact_mod_cast hb)
@@ -93,25 +97,32 @@ private theorem row_int (b : Label) (x : ℤ) : row b x = (value b x : ℝ) := b
   simp [row, value]
 
 private def exponent (b : Label) : ℕ := (Fintype.equivFin Label b).val
-private def weight (b : Label) : ℝ := liouvilleNumber 2 ^ exponent b
+private def weight (b : Label) : ℝ := (100000 : ℝ) ^ exponent b
 
-private theorem exponent_inj : Function.Injective exponent :=
-  Fin.val_injective.comp (Fintype.equivFin Label).injective
-
-private theorem separate {a c : Label → ℤ}
+private theorem separate {a c : Label → ℤ} (small : ∀ b, |a b - c b| < 100000)
     (h : ∑ b, (a b : ℝ) * weight b = ∑ b, (c b : ℝ) * weight b) : a = c := by
   classical
-  let poly (f : Label → ℤ) : Polynomial ℤ := ∑ b, Polynomial.monomial (exponent b) (f b)
-  have eval (f : Label → ℤ) : Polynomial.aeval (liouvilleNumber 2) (poly f) =
-      ∑ b, (f b : ℝ) * weight b := by simp [poly, weight, Polynomial.aeval_monomial]
-  have tr : Transcendental ℤ (liouvilleNumber 2) := by
-    simpa using (transcendental_liouvilleNumber (m := 2) (by decide))
-  have same : poly a = poly c := (transcendental_iff_injective.mp tr)
-    ((eval a).trans (h.trans (eval c).symm))
-  have coeff (f : Label → ℤ) (b : Label) : (poly f).coeff (exponent b) = f b := by
-    simp [poly, Polynomial.coeff_monomial, exponent_inj.eq_iff]
+  let e := Fintype.equivFin Label
+  let d (i : Fin (Fintype.card Label)) : ℤ := a (e.symm i) - c (e.symm i)
+  unfold weight at h
+  have eqZ : ∑ b, a b * (100000 : ℤ) ^ exponent b = ∑ b, c b * (100000 : ℤ) ^ exponent b := by
+    exact_mod_cast h
+  have hz : ∑ b, (a b - c b) * (100000 : ℤ) ^ exponent b = 0 := by
+    simpa only [sub_mul, Finset.sum_sub_distrib] using sub_eq_zero.mpr eqZ
+  have hz' : ∑ i, d i * (100000 : ℤ) ^ i.val = 0 := by
+    rw [← hz]
+    exact Fintype.sum_equiv e.symm _ _ (by intro i; simp [d, exponent, e])
+  have all := base_unique (by decide : (0 : ℤ) < 100000) d (fun i => small (e.symm i)) hz'
   funext b
-  simpa only [coeff] using congrArg (fun p : Polynomial ℤ => p.coeff (exponent b)) same
+  exact sub_eq_zero.mp (by simpa [d] using all (e b))
+
+private theorem value_four_bounds (b : Label) : 0 ≤ value b 4 ∧ value b 4 ≤ 26592 := by
+  have h0 := (b (0 : Digit)).isLt
+  have h1 := (b (1 : Digit)).isLt
+  have h2 := (b (2 : Digit)).isLt
+  have h3 := (b (3 : Digit)).isLt
+  norm_num [value_sum, Fin.sum_univ_succ, Fin.succ]
+  omega
 
 end
 end SebaldArrangement
@@ -272,6 +283,18 @@ private theorem row_four (b : Label) : row b 4 = (value b 4 : ℝ) := by
 
 private def profile (s : Sheet) (b c : Label) : ℤ := (s c : ℤ) * (value b 4 - value c 4)
 
+private theorem profile_small (s r : Sheet) (b c : Label) :
+    |profile s b c - profile r b c| < 100000 := by
+  have bd := value_four_bounds b
+  have cd := value_four_bounds c
+  have hs := (s c).isLt
+  have hr := (r c).isLt
+  have h₁ : |(s c : ℤ) - (r c : ℤ)| ≤ 3 := by rw [abs_le]; omega
+  have h₂ : |value b 4 - value c 4| ≤ 26592 := by rw [abs_le]; omega
+  unfold profile
+  rw [← sub_mul, abs_mul]
+  exact lt_of_le_of_lt (mul_le_mul h₁ h₂ (abs_nonneg _) (by decide)) (by decide)
+
 private theorem height_four (s : Sheet) (b : Label) :
     height s 4 (row b 4) = ∑ c, (profile s b c : ℝ) * weight c := by
   rw [height_sum]
@@ -287,7 +310,7 @@ private theorem lift_le_iff (s r : Sheet) (b : Label) :
     have atPoint := (mem_sheet _ r).mp (h (site_mem s b 4))
     change height s 4 (row b 4) = height r 4 (row b 4) at atPoint
     rw [height_four,height_four] at atPoint
-    have eq := congrFun (separate atPoint) c
+    have eq := congrFun (separate (profile_small s r b) atPoint) c
     have hn : value b 4 - value c 4 ≠ 0 := sub_ne_zero.mpr (fun e => hc (at_four e).symm)
     have digit : (s c : ℤ) = (r c : ℤ) := mul_right_cancel₀ hn eq
     exact Fin.ext (by exact_mod_cast digit)
